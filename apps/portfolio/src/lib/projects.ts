@@ -37,12 +37,27 @@ const README_MAX = 60_000;
 /** README images are kept only from these hosts (mirrored in the CSP img-src). */
 export const README_IMG_HOSTS = ["raw.githubusercontent.com", "user-images.githubusercontent.com", "git.akibh.dev"];
 
-const warn = (msg: string) => console.warn(`[projects] ${msg}`);
+const warn = (msg: string) => {
+  console.warn(`[projects] ${msg}`);
+  // in GitHub Actions this also becomes a yellow annotation on the run page, so a dropped host isn't silent
+  if (env("GITHUB_ACTIONS") === "true") console.log(`::warning title=Projects data::${msg.replace(/\r?\n/g, " ")}`);
+};
+
+/** set once GitHub answers 401: an expired/revoked token must not wipe the GitHub projects */
+let tokenRejected = false;
 
 async function request(url: string, init: RequestInit = {}, attempt = 0): Promise<Response> {
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.status >= 500 && attempt === 0) return request(url, init, 1);
+    const headers = init.headers as Record<string, string> | undefined;
+    if (res.status === 401 && headers?.Authorization && url.startsWith(SOURCES.github.api)) {
+      // public data needs no auth: retry anonymously (60 req/h) instead of dropping every GitHub repo
+      if (!tokenRejected) warn("GitHub rejected the token (expired or revoked?) — continuing without it; replace PROJECTS_GH_TOKEN");
+      tokenRejected = true;
+      const { Authorization: _drop, ...anon } = headers;
+      return request(url, { ...init, headers: anon }, attempt);
+    }
     return res;
   } catch (err) {
     if (attempt === 0) return request(url, init, 1);
@@ -54,16 +69,39 @@ const ghHeaders = (accept = "application/vnd.github+json"): Record<string, strin
   Accept: accept,
   "X-GitHub-Api-Version": "2022-11-28",
   "User-Agent": "akibh-portfolio-build",
-  ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}),
+  ...(TOKEN && !tokenRejected ? { Authorization: `Bearer ${TOKEN}` } : {}),
 });
-const fjHeaders = { Accept: "application/json" };
+const fjHeaders = { Accept: "application/json", "User-Agent": "akibh-portfolio-build" };
+
+/**
+ * Why a request failed, in words a CI log reader can act on: GitHub
+ * rate limits are told apart from Cloudflare blocks in front of Forgejo
+ * (Bot Fight Mode / WAF), which answer 403 too and need a dashboard change.
+ */
+async function describeFailure(res: Response, url: string): Promise<string> {
+  const h = res.headers;
+  const body = (await res.text().catch(() => "")).slice(0, 300);
+  const host = new URL(url).host;
+  let hint = "";
+  if (host === new URL(SOURCES.github.api).host && (res.status === 403 || res.status === 429)) {
+    const remaining = h.get("x-ratelimit-remaining");
+    hint =
+      remaining === "0" || res.status === 429
+        ? ` — GitHub rate limit (resets ${h.get("x-ratelimit-reset") ? new Date(Number(h.get("x-ratelimit-reset")) * 1000).toISOString() : "soon"}); set GITHUB_TOKEN`
+        : " — GitHub refused the request (check the token's validity)";
+  } else if (h.get("server")?.toLowerCase() === "cloudflare" && (res.status === 403 || res.status === 503)) {
+    const mitigated = h.get("cf-mitigated");
+    const code = /error code:\s*(\d+)/i.exec(body)?.[1];
+    hint = ` — blocked by Cloudflare${mitigated ? ` (cf-mitigated: ${mitigated})` : ""}${code ? ` (error ${code})` : ""}${h.get("cf-ray") ? `, ray ${h.get("cf-ray")}` : ""}; check Security → Events for ${host} (Bot Fight Mode cannot be bypassed by WAF skip rules)`;
+  } else if (body) {
+    hint = ` — ${body.replace(/\s+/g, " ").trim().slice(0, 120)}`;
+  }
+  return `HTTP ${res.status} for ${url}${hint}`;
+}
 
 async function json<T>(url: string, headers: Record<string, string>): Promise<{ data: T; res: Response }> {
   const res = await request(url, { headers });
-  if (!res.ok) {
-    const limited = res.status === 403 || res.status === 429;
-    throw new Error(`HTTP ${res.status}${limited ? " (rate limited — set GITHUB_TOKEN)" : ""} for ${url}`);
-  }
+  if (!res.ok) throw new Error(await describeFailure(res, url));
   return { data: (await res.json()) as T, res };
 }
 
@@ -111,8 +149,8 @@ async function githubRepos(): Promise<RawRepo[]> {
 }
 
 async function githubPinned(): Promise<string[]> {
-  if (!TOKEN) {
-    warn("no GITHUB_TOKEN — featured uses FALLBACK_PINNED (data/projects.ts)");
+  if (!TOKEN || tokenRejected) {
+    if (!TOKEN) warn("no GITHUB_TOKEN — featured uses FALLBACK_PINNED (data/projects.ts)");
     return FALLBACK_PINNED;
   }
   const query = `query($login:String!){user(login:$login){pinnedItems(first:6,types:REPOSITORY){nodes{...on Repository{name owner{login}}}}}}`;
@@ -122,7 +160,7 @@ async function githubPinned(): Promise<string[]> {
       headers: { ...ghHeaders("application/json"), "Content-Type": "application/json" },
       body: JSON.stringify({ query, variables: { login: SOURCES.github.owner } }),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error(await describeFailure(res, `${SOURCES.github.api}/graphql`));
     const body = (await res.json()) as { data?: { user?: { pinnedItems?: { nodes?: { name?: string }[] } } }; errors?: unknown };
     const nodes = body.data?.user?.pinnedItems?.nodes;
     if (!Array.isArray(nodes)) throw new Error(JSON.stringify(body.errors ?? "no data"));
@@ -187,9 +225,10 @@ const README_RE = /^readme(\.(md|markdown))?$/i;
 async function readmeSource(r: RawRepo): Promise<{ md: string; dir: string } | null> {
   try {
     if (r.host === "github") {
-      const res = await request(`${SOURCES.github.api}/repos/${r.owner}/${r.name}/readme`, { headers: ghHeaders() });
+      const readmeUrl = `${SOURCES.github.api}/repos/${r.owner}/${r.name}/readme`;
+      const res = await request(readmeUrl, { headers: ghHeaders() });
       if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(await describeFailure(res, readmeUrl));
       const body = (await res.json()) as { name?: string; path?: string; content?: string; encoding?: string };
       if (!body.name || !README_RE.test(body.name) || body.encoding !== "base64" || !body.content) return null;
       const bytes = Uint8Array.from(atob(body.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
@@ -200,10 +239,9 @@ async function readmeSource(r: RawRepo): Promise<{ md: string; dir: string } | n
     if (!Array.isArray(data)) return null;
     const entry = data.find((e) => e?.type === "file" && typeof e.name === "string" && README_RE.test(e.name));
     if (!entry) return null;
-    const res = await request(`${base}/raw/${encodeURIComponent(entry.name)}?ref=${encodeURIComponent(r.defaultBranch)}`, {
-      headers: { Accept: "text/plain" },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawUrl = `${base}/raw/${encodeURIComponent(entry.name)}?ref=${encodeURIComponent(r.defaultBranch)}`;
+    const res = await request(rawUrl, { headers: { ...fjHeaders, Accept: "text/plain" } });
+    if (!res.ok) throw new Error(await describeFailure(res, rawUrl));
     return { md: await res.text(), dir: "" };
   } catch (err) {
     warn(`README for ${r.host}/${r.name}: ${(err as Error).message}`);
