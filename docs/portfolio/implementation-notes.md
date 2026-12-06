@@ -425,6 +425,10 @@ README rendering: Astro's own markdown pipeline (`@astrojs/markdown-remark`) wit
 
 Failure policy: a host that fails contributes nothing (warning; the other host + `MANUAL` still render); a failed languages/README call empties only that field; invalid editorial config or duplicate ids fail the build.
 
+Diagnostics: a failed request is described for whoever reads the CI log. GitHub 403/429 says whether the rate limit ran out and when it resets; a Cloudflare 403/503 in front of Forgejo names `cf-mitigated`, the Cloudflare error code and the ray id and points at Security → Events (Bot Fight Mode cannot be bypassed by WAF skip rules; it blocked the Forgejo API from GitHub runners on 2026-12-06); otherwise the start of the response body is shown. Under GitHub Actions every warning is also emitted as a `::warning` annotation, so a dropped host shows on the run summary instead of hiding in the log.
+
+Token rejected: if GitHub answers 401 to a request carrying the token (expired or revoked `PROJECTS_GH_TOKEN`), the build logs one warning and retries without it. Repo lists, languages and READMEs are public, so the projects survive; only the pinned list falls back to `FALLBACK_PINNED`. The workflow's `secrets.PROJECTS_GH_TOKEN || secrets.GITHUB_TOKEN` falls back only when the secret is unset, not when it expires, which is why this lives in code.
+
 <a id="src-lib-projects-resolve-ts"></a>
 
 ## src/lib/projects-resolve.ts
