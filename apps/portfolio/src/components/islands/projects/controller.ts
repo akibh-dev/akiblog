@@ -4,6 +4,15 @@ import { attachScrollbarReveal } from "./scrollbars";
 const HISTORY_LIMIT = 8; // parity with ProjectWorkspace.tsx
 const TYPEAHEAD_MS = 500;
 
+const RTF = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+/** "3 days ago" from an ISO date (computed in the browser so it never goes stale between builds) */
+function relTime(iso: string): string {
+  const s = (Date.parse(iso) - Date.now()) / 1000;
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]];
+  for (const [u, sec] of units) if (Math.abs(s) >= sec) return RTF.format(Math.round(s / sec), u);
+  return "just now";
+}
+
 export function mountProjectsIsland(root: HTMLElement) {
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) =>
     root.querySelector<T>(sel)!;
@@ -25,12 +34,12 @@ export function mountProjectsIsland(root: HTMLElement) {
   let sidebarOpen = true;
   let history: string[] = [firstId];
   let historyIndex = 0;
-  const folders: Record<string, boolean> = {
-    akibh: true,
-    projects: true,
-    featured: true,
-    archive: true,
-  };
+  // every folder starts open; group folders come from the data (featured, categories, archive)
+  // initial state comes from the markup: roots + featured/ open, other folders collapsed
+  const folders: Record<string, boolean> = Object.fromEntries(
+    $$("[data-folder]").map((el) => [el.dataset.folder!, el.getAttribute("aria-expanded") === "true"])
+  );
+  const ROOTS = ["akibh", "projects"];
 
   // ── history deque (bounded; forward entries truncated on new nav) ──
   function pushHistory(id: string) {
@@ -41,6 +50,11 @@ export function mountProjectsIsland(root: HTMLElement) {
   }
 
   function activate(id: string, record = true) {
+    // opening a file inside a collapsed folder (finder, keyboard, history) expands it
+    const box = $(`[data-file-tab="${id}"]`).closest<HTMLElement>("[data-folder-content]");
+    const key = box?.dataset.folderContent;
+    if (key && !folders[key]) toggleFolder(key);
+    for (const r of ROOTS) if (!folders[r]) toggleFolder(r);
     if (!openTabs.includes(id)) openTabs = [...openTabs, id];
     activeTab = id;
     if (record) pushHistory(id);
@@ -71,7 +85,6 @@ export function mountProjectsIsland(root: HTMLElement) {
   // ── render = one toggle pass over pre-rendered DOM ────────────────
   function render() {
     const hasActive = activeTab !== "";
-    const hasDirty = $$("[data-tab]").some((el) => !el.hidden && el.dataset.dirty === "1");
 
     // tree file tabs — selection + roving tabindex
     $$("[data-file-tab]").forEach((el) => {
@@ -94,21 +107,33 @@ export function mountProjectsIsland(root: HTMLElement) {
 
     // panels / breadcrumbs / minimap — exactly one visible
     $$("[data-panel]").forEach((el) => (el.hidden = el.dataset.panel !== activeTab));
-    $$("[data-crumbs]").forEach((el) => (el.hidden = el.dataset.crumbs !== activeTab));
     $$("[data-minimap]").forEach((el) => (el.hidden = el.dataset.minimap !== activeTab));
 
     // chrome rows + empty state
     $("[data-tabbar]").hidden = !hasActive;
     $("[data-empty]").hidden = hasActive;
+    $("[data-crumbs]").hidden = !hasActive;
 
     // status bar — file group, line count, branch dirty dot
     $("[data-status-file]").hidden = !hasActive;
     if (hasActive) {
-      const lines = $(`[data-panel="${activeTab}"]`).dataset.lines ?? "0";
+      const panel = $(`[data-panel="${activeTab}"]`).dataset;
+      $("[data-crumb-group]").textContent = panel.group ?? "";
+      $("[data-crumb-file]").textContent = panel.file ?? "";
+      const lines = panel.lines ?? "0";
       $("[data-status-lines]").textContent = `${lines}:1`;
       $("[data-status-lines]").setAttribute("title", `Ln ${lines}, Col 1`);
+      const branch = $("[data-status-branch]");
+      branch.title = `Git branch: ${panel.branch}`;
+      branch.setAttribute("aria-label", branch.title);
+      $("[data-status-lang]").textContent = panel.lang || "Markdown";
+      const stars = $("[data-status-stars]");
+      stars.hidden = !Number(panel.stars);
+      stars.textContent = `★ ${panel.stars}`;
+      const pushed = $("[data-status-pushed]");
+      pushed.hidden = !panel.pushed;
+      if (panel.pushed) pushed.textContent = `pushed ${relTime(panel.pushed)}`;
     }
-    $("[data-branch-dirty]").hidden = !hasDirty;
 
     // history arrows
     backBtn.disabled = historyIndex <= 0;
@@ -141,17 +166,16 @@ export function mountProjectsIsland(root: HTMLElement) {
   // ── folders (all collapse; nested cascade like the React version) ──
   function toggleFolder(key: string) {
     folders[key] = !folders[key];
-    const rootsOpen = folders.akibh && folders.projects;
+    const rootsOpen = ROOTS.every((r) => folders[r]);
     $$("[data-folder]").forEach((btn) => {
       const k = btn.dataset.folder!;
-      const open =
-        k === "akibh" || k === "projects" ? folders[k] : rootsOpen && folders[k];
+      const open = ROOTS.includes(k) ? folders[k] : rootsOpen && folders[k];
       btn.setAttribute("aria-expanded", String(open));
       btn.querySelector("[data-chevron]")?.classList.toggle("rotate-90", open);
       // `projects` row hides with `akibh`; group rows hide with roots
       if (k === "projects")
         btn.closest("[data-folder-row]")!.toggleAttribute("hidden", !folders.akibh);
-      if (k === "featured" || k === "archive")
+      if (!ROOTS.includes(k))
         btn.closest("[data-folder-row]")!.toggleAttribute("hidden", !rootsOpen);
     });
     $$("[data-folder-content]").forEach((box) => {
@@ -264,6 +288,101 @@ export function mountProjectsIsland(root: HTMLElement) {
     else if (el.hasAttribute("data-forward")) goForward();
     else if (el.hasAttribute("data-toggle-sidebar")) toggleSidebar();
     else if (el.dataset.folder) toggleFolder(el.dataset.folder);
+  });
+
+  // ── file finder (Ctrl/⌘+P) ─────────────────────────────────────────
+  const finder = $<HTMLDialogElement>("[data-finder]");
+  const finderInput = $<HTMLInputElement>("[data-finder-input]");
+  const finderItems = $$("[data-finder-item]");
+  const finderEmpty = $("[data-finder-empty]");
+  let matches: HTMLElement[] = finderItems;
+  let cursor = 0;
+
+  /** subsequence match; lower = better (gaps + late start), -1 = no match */
+  function fuzzy(needle: string, hay: string): number {
+    const direct = hay.indexOf(needle);
+    if (direct !== -1) return direct;
+    let score = 100, pos = -1;
+    for (const ch of needle) {
+      const next = hay.indexOf(ch, pos + 1);
+      if (next === -1) return -1;
+      score += next - pos - 1;
+      pos = next;
+    }
+    return score;
+  }
+
+  function filterFinder() {
+    const tokens = finderInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const scored: [HTMLElement, number][] = [];
+    for (const el of finderItems) {
+      const d = el.dataset;
+      let score = 0;
+      let ok = true;
+      for (const tk of tokens) {
+        if (tk.startsWith("@")) ok = d.cats!.split(" ").some((c) => c.startsWith(tk.slice(1)));
+        else if (tk.startsWith("#")) ok = d.lang!.startsWith(tk.slice(1));
+        else {
+          const s = fuzzy(tk, d.name!);
+          ok = s !== -1;
+          score += s;
+        }
+        if (!ok) break;
+      }
+      el.hidden = !ok;
+      if (ok) scored.push([el, score]);
+    }
+    scored.sort((a, b) => a[1] - b[1]);
+    matches = scored.map(([el]) => el);
+    // keep DOM order = rank order so the list reads best-first
+    matches.forEach((el) => el.parentElement!.append(el));
+    finderEmpty.hidden = matches.length > 0;
+    moveCursor(0, true);
+  }
+
+  function moveCursor(i: number, absolute = false) {
+    if (!matches.length) return finderInput.removeAttribute("aria-activedescendant");
+    cursor = absolute ? i : (cursor + i + matches.length) % matches.length;
+    finderItems.forEach((el) => el.setAttribute("aria-selected", String(el === matches[cursor])));
+    const cur = matches[cursor]!;
+    finderInput.setAttribute("aria-activedescendant", cur.id);
+    cur.scrollIntoView({ block: "nearest" });
+  }
+
+  function openFinder() {
+    if (finder.open) return;
+    finderInput.value = "";
+    filterFinder();
+    finder.showModal();
+    finderInput.focus();
+  }
+  function pick(el: HTMLElement | undefined) {
+    if (!el) return;
+    finder.close();
+    focusFile(el.dataset.finderItem!);
+  }
+
+  finderInput.addEventListener("input", filterFinder);
+  finderInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") (e.preventDefault(), moveCursor(1));
+    else if (e.key === "ArrowUp") (e.preventDefault(), moveCursor(-1));
+    else if (e.key === "Enter") (e.preventDefault(), pick(matches[cursor]));
+  });
+  finder.addEventListener("click", (e) => {
+    if (e.target === finder) return finder.close(); // backdrop click
+    pick((e.target as HTMLElement).closest<HTMLElement>("[data-finder-item]") ?? undefined);
+  });
+  root.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-open-finder]")) openFinder();
+  });
+  // Ctrl/⌘+P only while the workspace is on screen, so printing still works elsewhere
+  let onScreen = false;
+  new IntersectionObserver(([entry]) => (onScreen = !!entry?.isIntersecting), { threshold: 0.3 }).observe(root);
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && !e.shiftKey && (onScreen || root.contains(document.activeElement))) {
+      e.preventDefault();
+      openFinder();
+    }
   });
 
   attachScrollbarReveal($("[data-tree-scroll]"));

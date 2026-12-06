@@ -16,18 +16,16 @@ import {
   WarningIcon,
 } from "../../../../icons";
 import ChromeButton from "./ChromeButton.astro";
-import { getHighlights } from "../dummy";
-import { STATUS_META, type ProjectFile } from "../types";
+import type { ProjectFile } from "../types";
 
 interface Props {
   file: ProjectFile; // the initially active file (first)
 }
 const { file } = Astro.props;
 
-/** Same formula as the React version: README "lines" for the position item. */
-const lines = 14 + getHighlights(file).length * 2 + file.techStack.length;
-/** Initial dirty state = the initially open file's status. */
-const initialDirty = STATUS_META[file.status].dirty;
+/** Initial values = the first open buffer; the controller swaps them per panel (data-* on ReadmePanel). */
+const lines = file.readme?.lines ?? 10 + file.stack.length;
+const stars = file.sources[0]?.stars ?? 0;
 
 /* For more details, see docs/portfolio/implementation-notes.md#src-components-islands-projects-chrome-statusbar-astro-note-2. */
 const ITEM =
@@ -44,23 +42,16 @@ const ITEM =
     <PanelLeftCloseIcon class="size-3" />
   </ChromeButton>
 
-  {/* branch icon only — no label (user direction); dot = dirty */}
+  {/* branch icon only — no label, no dot (user direction) */}
   <button
     type="button"
-    title="Git branch: main"
-    aria-label="Git branch: main"
+    data-status-branch
+    title={`Git branch: ${file.defaultBranch}`}
+    aria-label={`Git branch: ${file.defaultBranch}`}
     style="font-size: 9px"
     class={`${ITEM} inline-flex`}
   >
     <GitBranchIcon class="size-3" />
-    <span
-      role="img"
-      aria-label="uncommitted changes"
-      title="Uncommitted changes"
-      data-branch-dirty
-      hidden={!initialDirty}
-      class="size-1.5 rounded-full bg-emerald-500"
-    />
   </button>
 
   <ChromeButton label="Collaboration" class="hidden md:inline-flex">
@@ -69,7 +60,7 @@ const ITEM =
   <ChromeButton label="Outline" class="hidden md:inline-flex">
     <OutlineIcon class="size-3" />
   </ChromeButton>
-  <ChromeButton label="Project search" class="hidden md:inline-flex">
+  <ChromeButton label="Go to file (Ctrl+P)" data-open-finder aria-haspopup="dialog">
     <SearchIcon class="size-3" />
   </ChromeButton>
   <ChromeButton label="Language servers" class="hidden md:inline-flex">
@@ -102,9 +93,11 @@ const ITEM =
     <button type="button" title="LF" style="font-size: 9px" class={`${ITEM} hidden md:inline-flex`}>
       LF
     </button>
-    <button type="button" title="Markdown" style="font-size: 9px" class={`${ITEM} inline-flex`}>
-      Markdown
-    </button>
+    <span data-status-pushed title="Last push" class={`${ITEM} hidden md:inline-flex`} hidden={!file.pushedAt}></span>
+    <span data-status-stars title="Stars" class={`${ITEM} hidden sm:inline-flex`} hidden={!stars}>★ {stars}</span>
+    <span data-status-lang title="Primary language" class={`${ITEM} inline-flex`}>
+      {file.language ?? "Markdown"}
+    </span>
     <button
       type="button"
       title="UTF-8"

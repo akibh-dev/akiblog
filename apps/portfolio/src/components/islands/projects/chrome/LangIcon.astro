@@ -1,0 +1,44 @@
+---
+/* For more details, see docs/portfolio/implementation-notes.md#src-components-islands-projects-chrome-langicon-astro-note-1. */
+/**
+ * File icon for a project's primary language: reuses the site's icon set
+ * (src/icons) and falls back to the generic file glyph for languages the
+ * set doesn't cover (Kotlin, Vue, HTML, Jupyter, HCL, ...).
+ */
+import {
+  AstroIcon,
+  CIcon,
+  CppIcon,
+  FileTextIcon,
+  GoIcon,
+  JavaIcon,
+  JavaScriptIcon,
+  PythonIcon,
+  RustIcon,
+  TypeScriptIcon,
+} from "../../../../icons";
+import { langColor } from "../types";
+
+interface Props {
+  lang?: string;
+  class?: string;
+}
+const { lang, class: cls = "size-3 shrink-0" } = Astro.props;
+const ICONS: Record<string, typeof FileTextIcon> = {
+  TypeScript: TypeScriptIcon,
+  JavaScript: JavaScriptIcon,
+  Python: PythonIcon,
+  "Jupyter Notebook": PythonIcon,
+  Astro: AstroIcon,
+  Go: GoIcon,
+  Java: JavaIcon,
+  C: CIcon,
+  "C++": CppIcon,
+  Rust: RustIcon,
+};
+const Icon = (lang && ICONS[lang]) || FileTextIcon;
+const known = Icon !== FileTextIcon;
+---
+
+{/* known languages get their linguist color, like Zed's file icons */}
+<Icon class={`${cls} ${known ? "" : "text-muted"}`} style={known && lang ? `color: ${langColor(lang)}` : undefined} />

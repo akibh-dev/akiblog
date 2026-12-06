@@ -3,7 +3,7 @@ import { kv, t } from "./dsl";
 import type { HistoryEntry, OutputLine, PortfolioData } from "./types";
 
 /** Static boot scrollback. `clear` resets to exactly this. */
-export function bootEntries(data: PortfolioData, nextId: () => number): HistoryEntry[] {
+export function bootEntries(data: Pick<PortfolioData, "meta" | "education">, nextId: () => number): HistoryEntry[] {
   const mk = (segments: OutputLine): HistoryEntry => ({ id: nextId(), kind: "output", segments });
   return [
     mk([t("akibh portfolio shell", "accent"), t(" v2.0", "muted")]),

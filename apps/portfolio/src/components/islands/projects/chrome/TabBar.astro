@@ -3,14 +3,14 @@
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  FileTextIcon,
   MaximizeIcon,
   PlusIcon,
   SplitPaneIcon,
   CloseIcon,
 } from "../../../../icons";
 import ChromeButton from "./ChromeButton.astro";
-import { STATUS_META, type ProjectFile } from "../types";
+import LangIcon from "./LangIcon.astro";
+import type { ProjectFile } from "../types";
 
 interface Props {
   files: ProjectFile[];
@@ -36,11 +36,10 @@ const firstId = files[0]?.id;
     {
       files.map((file) => {
         const isActive = file.id === firstId;
-        const meta = STATUS_META[file.status];
         return (
           <div
             data-tab={file.id}
-            {...(meta.dirty ? { "data-dirty": "1" } : {})}
+            {...(file.active ? { "data-dirty": "1" } : {})}
             hidden={!isActive}
             class={`group flex min-w-0 shrink-0 items-center gap-1.5 border-r border-line-subtle pr-1.5 pl-3 font-mono text-xs transition-colors ${
               isActive
@@ -56,13 +55,13 @@ const firstId = files[0]?.id;
               title={file.file}
               class="flex min-w-0 items-center gap-2 py-1 outline-none"
             >
-              <FileTextIcon class="size-3 shrink-0 text-muted" />
+              <LangIcon lang={file.language} />
               <span class="truncate">{file.file}</span>
-              {meta.dirty && (
+              {file.active && (
                 <span
                   role="img"
-                  aria-label={`status: ${meta.label}`}
-                  class={`size-1.5 shrink-0 rounded-full ${meta.dotClass}`}
+                  aria-label="recently active"
+                  class="size-1.5 shrink-0 rounded-full bg-emerald-500"
                 />
               )}
             </button>

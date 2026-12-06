@@ -1,15 +1,5 @@
 /* For more details, see docs/portfolio/implementation-notes.md#src-data-portfolio-ts-note-1. */
 
-export interface Project {
-  title: string;
-  description: string;
-  techStack: string[];
-  githubUrl?: string;
-  liveUrl?: string;
-  featured?: boolean;
-  status: 'active' | 'shipped' | 'wip';
-}
-
 export interface BlogPost {
   title: string;
   excerpt: string;
@@ -99,48 +89,10 @@ export const portfolioData = {
     }
   ] as SkillCategory[],
 
-  projects: [
-    {
-      title: "Akiblog Edge Platform",
-      description: "Edge-native developer publishing system built on Astro SSR and Cloudflare Workers isolate network, featuring Zero-Trust SSO admin protection, D1 SQLite database, and R2 media bucket.",
-      techStack: ["Astro v5", "Cloudflare Workers", "D1 SQL", "Drizzle ORM", "TypeScript"],
-      liveUrl: "https://blog.akibh.dev",
-      githubUrl: "https://github.com/akibh-dev/akiblog",
-      featured: true,
-      status: "shipped"
-    },
-    {
-      title: "Black Board Collaborative Engine",
-      description: "Real-time multi-user drawing workspace featuring simultaneous shared-canvas rendering and instant event synchronization over high-throughput WebSockets.",
-      techStack: ["Go", "Gorilla WebSocket", "HTML5 Canvas", "JavaScript"],
-      githubUrl: "https://github.com/akibh-dev/black-board",
-      featured: true,
-      status: "shipped"
-    },
-    {
-      title: "University Management System",
-      description: "Comprehensive relational database management system for university administrative operations: student enrollment, department courses, grade records, and secure RESTful endpoints.",
-      techStack: ["Python", "Django", "PostgreSQL", "Docker"],
-      githubUrl: "https://github.com/akibh-dev/university-management-system",
-      featured: true,
-      status: "shipped"
-    },
-    {
-      title: "E-Code Verifier Mobile",
-      description: "Cross-platform mobile application extracting and analyzing food ingredient safety profiles via barcode and E-Code scanning with two-step cryptographic verification.",
-      techStack: ["Flutter", "Dart", "Firebase", "REST API"],
-      featured: false,
-      status: "shipped"
-    },
-    {
-      title: "SmartHaat Agricultural Marketplace",
-      description: "Digital trading platform facilitating livestock trade between farmers and enterprise buyers, with advanced catalog filtering, shopping carts, and administrative panels.",
-      techStack: ["Django", "Vue.js", "PostgreSQL", "REST API"],
-      githubUrl: "https://github.com/akibh-dev/SmartHaat",
-      featured: false,
-      status: "shipped"
-    }
-  ] as Project[],
+  /**
+   * Projects are NOT authored here: lib/projects.ts discovers them from
+   * GitHub + Forgejo at build time; placement lives in data/projects.ts.
+   */
 
   /**
    * Blog posts are NOT authored here: lib/blog.ts fetches them from the
