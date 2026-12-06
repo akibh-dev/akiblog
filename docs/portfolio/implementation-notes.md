@@ -16,6 +16,7 @@ Source links are relative to this guide; paths in the original notes are relativ
 
 - [`astro.config.mjs`](#astro-config-mjs)
 - [`functions/api/contact.ts`](#functions-api-contact-ts)
+- [`src/data/legal.ts`](#src-data-legal-ts)
 - [`src/data/portfolio.ts`](#src-data-portfolio-ts)
 - [`src/data/projects.ts`](#src-data-projects-ts)
 - [`src/data/sections.ts`](#src-data-sections-ts)
@@ -144,6 +145,8 @@ Source: [`apps/portfolio/astro.config.mjs`](../../apps/portfolio/astro.config.mj
 
 ### Overview
 
+**Update (sitemap lastmod):** the sitemap integration's `serialize` adds `<lastmod>`: the build time for `/` (projects and blog posts refresh on every build) and the dates from `src/data/legal.ts` for the policy pages.
+
 **Update (plan 34):** `img-src` adds raw.githubusercontent.com, user-images.githubusercontent.com and git.akibh.dev for README images (keep in sync with `README_IMG_HOSTS` in src/lib/projects.ts).
 
 Standalone Astro configuration for the minimalist personal portfolio.
@@ -228,6 +231,20 @@ WHY THIS IMPLEMENTATION (POC / rationale):
 
 Types are declared locally so this file needs no @cloudflare/workers-types
 globals (which would clash with Astro's DOM types).
+
+<a id="src-data-legal-ts"></a>
+
+## src/data/legal.ts
+
+Source: [`apps/portfolio/src/data/legal.ts`](../../apps/portfolio/src/data/legal.ts).
+
+<a id="src-data-legal-ts-note-1"></a>
+
+### Overview
+
+"Last updated" dates of /privacy/, /terms/ and /security/, keyed by path. The pages show them in their header (LegalPage.astro) and astro.config.mjs writes them as the sitemap's `<lastmod>`, so the two can't drift. Rule: change a policy's text and its date here in the same commit.
+
+WHY NOT THE BUILD DATE FOR EVERY URL: Google uses `<lastmod>` only while it stays truthful. The homepage really changes on every (weekly) build because projects and blog posts are pulled in at build time, so it gets the build time; the policy pages change rarely, so they get their real edit date.
 
 <a id="src-data-portfolio-ts"></a>
 
