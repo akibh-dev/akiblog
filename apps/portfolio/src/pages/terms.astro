@@ -13,10 +13,11 @@
  * The site's own source code is NOT licensed here (the repo is private).
  */
 import LegalPage from "../layouts/LegalPage.astro";
+import { LEGAL_UPDATED } from "../data/legal";
 import { portfolioData } from "../data/portfolio";
 
 const { meta } = portfolioData;
-const updated = "2026-10-23";
+const updated = LEGAL_UPDATED["/terms/"];
 ---
 
 <LegalPage

@@ -15,14 +15,18 @@
  *                   repo akibh-dev/notes), lazy iframe
  *   storage       → lib/theme.ts (`theme` in localStorage); fonts self-hosted
  *   search        → Pagefind, runs in the browser
+ *   project images→ ReadmePanel.astro: README <img> load lazily from
+ *                   raw.githubusercontent.com / git.akibh.dev (lib/projects.ts
+ *                   README_IMG_HOSTS); repo data itself is fetched at build
  * If any of those changes (new analytics, a new form field, a newsletter…),
- * update this page and `updated` in the same commit.
+ * update this page and its date in data/legal.ts in the same commit.
  */
 import LegalPage from "../layouts/LegalPage.astro";
+import { LEGAL_UPDATED } from "../data/legal";
 import { portfolioData } from "../data/portfolio";
 
 const { meta } = portfolioData;
-const updated = "2026-10-23";
+const updated = LEGAL_UPDATED["/privacy/"];
 ---
 
 <LegalPage
@@ -103,6 +107,15 @@ const updated = "2026-10-23";
     </li>
   </ul>
 
+  <h2>Project pictures (portfolio)</h2>
+  <p>
+    The Projects section shows each project's README. Pictures in a README (logos, screenshots) load directly from
+    where the code lives — GitHub (<code>raw.githubusercontent.com</code>) or my own code server
+    (<code>git.akibh.dev</code>, also behind Cloudflare) — and only once that project's README is on screen. Like any image
+    request, that server sees your IP address and browser. No cookies are set and nothing else is sent. The project
+    list itself is collected when the site is built, so your browser never talks to the GitHub or Forgejo APIs.
+  </p>
+
   <h2>Analytics</h2>
   <p>
     Both sites use <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a> to count visits.
@@ -136,7 +149,8 @@ const updated = "2026-10-23";
   <h2>Who else sees data</h2>
   <p>
     Only the services named above, each for its stated job: Cloudflare (hosting, Turnstile, analytics, email
-    delivery), Google (my email inbox), and GitHub with giscus (comments). Their servers may be outside your
+    delivery), Google (my email inbox), and GitHub (comments with giscus, and README pictures in the Projects
+    section). Their servers may be outside your
     country, including in the United States. I don't sell, rent or share data with anyone else, and I'd only hand it
     over if the law required it.
   </p>

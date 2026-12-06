@@ -14,10 +14,11 @@
  * function + the private mailer Worker, the blog's featured-posts API.
  */
 import LegalPage from "../layouts/LegalPage.astro";
+import { LEGAL_UPDATED } from "../data/legal";
 import { portfolioData } from "../data/portfolio";
 
 const { meta, socials } = portfolioData;
-const updated = "2026-10-23";
+const updated = LEGAL_UPDATED["/security/"];
 const channels = socials.filter((s) => ["GitHub", "LinkedIn", "X"].includes(s.name));
 ---
 
