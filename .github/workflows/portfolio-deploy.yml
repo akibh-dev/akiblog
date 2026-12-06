@@ -9,6 +9,9 @@ on:
       - "apps/portfolio/**"
       - ".github/workflows/portfolio-deploy.yml"
   workflow_dispatch:
+  # weekly rebuild (Mon 00:17 UTC = 06:17 Dhaka) so the Projects section picks up repo changes (lib/projects.ts)
+  schedule:
+    - cron: "17 0 * * 1"
 
 concurrency:
   group: portfolio-deploy
@@ -48,6 +51,12 @@ jobs:
 
       - name: Build portfolio
         run: bun --filter portfolio build
+        env:
+          # build-step only: GitHub pinned repos (GraphQL needs auth) + 5000 req/h
+          # instead of 60 for repo/languages/README reads. Never reaches the bundle.
+          # Uses the PROJECTS_GH_TOKEN secret (no-scope classic PAT) when set,
+          # else the automatic Actions token.
+          GITHUB_TOKEN: ${{ secrets.PROJECTS_GH_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Ensure Pages project exists
         working-directory: apps/portfolio

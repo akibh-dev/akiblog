@@ -1,97 +1,153 @@
 ---
 /* For more details, see docs/portfolio/implementation-notes.md#src-components-islands-projects-chrome-readmepanel-astro-note-1. */
-import { getHighlights } from "../dummy";
-import { STATUS_META, type ProjectFile } from "../types";
+/**
+ * One project buffer: title, source badges (host + stars), a GitHub-style
+ * language bar, then the repo's real README (rendered + sanitized at build
+ * in lib/projects.ts) or a generated overview when there is none.
+ * data-* on the root feed the status bar via the controller.
+ */
+import { GitHubIcon, GitIcon } from "../../../../icons";
+import { HOST_LABEL, langColor, type ProjectFile } from "../types";
 
 interface Props {
   project: ProjectFile;
   hidden?: boolean;
 }
-const { project, hidden = false } = Astro.props;
+const { project: p, hidden = false } = Astro.props;
 
-const meta = STATUS_META[project.status];
-const highlights = getHighlights(project);
-const lines = 14 + highlights.length * 2 + project.techStack.length;
+const primary = p.sources[0];
+const langNames = p.languages.filter((l) => l.name !== "Other").map((l) => l.name);
+// curated stacks add information; a stack that just repeats the language bar doesn't
+const showStack = p.stack.length > 0 && p.stack.join() !== langNames.slice(0, 4).join();
+const lines = p.readme?.lines ?? 10 + p.stack.length;
+const hostArchived = p.sources.filter((s) => s.archived).map((s) => HOST_LABEL[s.host]);
+const chip = "flex items-center gap-1.5 rounded-sm border border-line-subtle bg-surface px-2.5 py-1";
 ---
 
 <div
-  data-panel={project.id}
+  data-panel={p.id}
   data-lines={lines}
+  data-branch={p.defaultBranch}
+  data-lang={p.language ?? ""}
+  data-stars={primary?.stars ?? 0}
+  data-pushed={p.pushedAt ?? ""}
+  data-group={p.group}
+  data-file={p.file}
   role="tabpanel"
-  id={`panel-${project.id}`}
+  id={`panel-${p.id}`}
   hidden={hidden}
   class="outline-none"
 >
   <div class="px-6 py-8 md:px-10 md:py-10 lg:pr-14">
     <h3 class="font-display text-[clamp(1.4rem,2vw+1rem,1.9rem)] leading-tight text-default">
-      {project.title}
+      {p.title}
     </h3>
 
     {/* shields-style badge row */}
     <div class="mt-4 flex flex-wrap items-center gap-2 font-mono text-2xs">
-      <span
-        class={`flex items-center gap-1.5 rounded-sm border border-line-subtle bg-surface px-2.5 py-1 ${meta.textClass}`}
-      >
-        <span class={`size-1.5 rounded-full ${meta.dotClass}`} aria-hidden="true"></span>
-        {meta.label}
-      </span>
+      {p.featured && (
+        <span class="rounded-sm bg-accent-subtle px-2.5 py-1 uppercase tracking-wider text-accent">Featured</span>
+      )}
+      {p.group === "archive" && (
+        <span class="rounded-sm border border-line-subtle bg-surface px-2.5 py-1 uppercase tracking-wider text-muted">
+          Archived
+        </span>
+      )}
+      <span class={`${chip} text-subtle`}>{p.category}</span>
       {
-        project.featured && (
-          <span class="rounded-sm bg-accent-subtle px-2.5 py-1 uppercase tracking-wider text-accent">
-            Featured
-          </span>
-        )
+        p.sources.map((s) => (
+          <a
+            href={s.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`View on ${HOST_LABEL[s.host]}`}
+            class={`${chip} text-subtle transition-colors hover:text-accent`}
+          >
+            {s.host === "github" ? <GitHubIcon class="size-3" /> : <GitIcon class="size-3" />}
+            {HOST_LABEL[s.host]}
+            {s.stars > 0 && <span class="text-muted">★ {s.stars}</span>}
+          </a>
+        ))
       }
-      <span class="rounded-sm border border-line-subtle bg-surface px-2.5 py-1 text-subtle">
-        README.md
-      </span>
+      {hostArchived.length > 0 && (
+        <span class={`${chip} text-muted`} title="Archived (read-only) on the code host">
+          read-only on {hostArchived.join(" + ")}
+        </span>
+      )}
     </div>
+
+    <p class="mt-6 max-w-2xl text-sm leading-relaxed text-subtle">{p.description}</p>
+
+    {/* language bar */}
+    {
+      p.languages.length > 0 && (
+        <div class="mt-6 max-w-2xl">
+          <div
+            class="flex h-2 overflow-hidden rounded-full bg-line-subtle"
+            role="img"
+            aria-label={`Languages: ${p.languages.map((l) => `${l.name} ${l.pct}%`).join(", ")}`}
+          >
+            {p.languages.map((l) => (
+              <span class="h-full" style={`width: ${l.pct}%; background: ${langColor(l.name)}`} />
+            ))}
+          </div>
+          <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-2xs text-muted" aria-hidden="true">
+            {p.languages.map((l) => (
+              <li class="flex items-center gap-1.5">
+                <span class="size-2 rounded-full" style={`background: ${langColor(l.name)}`} />
+                <span class="text-subtle">{l.name}</span> {l.pct}%
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+
+    {
+      showStack && (
+        <ul class="mt-5 flex flex-wrap gap-2" aria-label="Stack">
+          {p.stack.map((t) => (
+            <li class="rounded-sm border border-line-subtle bg-surface px-2.5 py-1 font-mono text-2xs text-subtle">{t}</li>
+          ))}
+        </ul>
+      )
+    }
 
     <hr class="my-6 border-line-subtle" />
 
-    {/* Overview */}
-    <p class="max-w-2xl text-sm leading-relaxed text-subtle">{project.description}</p>
-
-    {/* Highlights */}
-    <h4 class="mt-8 mb-3 font-mono text-2xs uppercase tracking-widest text-muted">Highlights</h4>
-    <ul class="max-w-2xl list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-subtle marker:text-muted">
-      {highlights.map((h) => <li>{h}</li>)}
-    </ul>
-
-    {/* Stack */}
-    <h4 class="mt-8 mb-3 font-mono text-2xs uppercase tracking-widest text-muted">Stack</h4>
-    <ul class="flex flex-wrap gap-2">
-      {
-        project.techStack.map((t) => (
-          <li class="rounded-sm border border-line-subtle bg-surface px-2.5 py-1 font-mono text-2xs text-subtle">
-            {t}
-          </li>
-        ))
-      }
-    </ul>
+    {
+      p.readme ? (
+        <>
+          <p class="mb-4 font-mono text-2xs uppercase tracking-widest text-muted">README.md</p>
+          <article class="readme max-w-2xl" set:html={p.readme.html} />
+          {p.readme.truncated && (
+            <p class="mt-4 font-mono text-2xs text-muted">
+              README truncated —{" "}
+              <a href={p.readme.url} target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">
+                read the rest on {primary ? HOST_LABEL[primary.host] : "the repository"} ↗
+              </a>
+            </p>
+          )}
+        </>
+      ) : (
+        <p class="font-mono text-xs text-muted">
+          {primary ? "No README yet — the repository has the details." : "No public repository for this project."}
+        </p>
+      )
+    }
 
     {
-      (project.githubUrl || project.liveUrl) && (
+      (p.sources.length > 0 || p.liveUrl) && (
         <>
           <hr class="my-6 border-line-subtle" />
-          <footer class="flex items-center gap-6 font-mono text-xs">
-            {project.githubUrl && (
-              <a
-                href={project.githubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-subtle transition-colors hover:text-accent"
-              >
-                View Code
+          <footer class="flex flex-wrap items-center gap-6 font-mono text-xs">
+            {p.sources.map((s) => (
+              <a href={s.url} target="_blank" rel="noopener noreferrer" class="text-subtle transition-colors hover:text-accent">
+                View on {HOST_LABEL[s.host]} ↗
               </a>
-            )}
-            {project.liveUrl && (
-              <a
-                href={project.liveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-accent hover:underline"
-              >
+            ))}
+            {p.liveUrl && (
+              <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">
                 Live Site →
               </a>
             )}
@@ -101,3 +157,58 @@ const lines = 14 + highlights.length * 2 + project.techStack.length;
     }
   </div>
 </div>
+
+<style>
+  @reference "../../../../styles/global.css";
+
+  /* README HTML comes from set:html, so rules target its tags directly */
+  .readme {
+    @apply text-sm leading-relaxed text-subtle;
+    overflow-wrap: anywhere;
+  }
+  .readme :global(:where(h4, h5, h6)) {
+    @apply mt-7 mb-3 text-default;
+  }
+  .readme :global(h4) {
+    @apply font-display text-lg;
+  }
+  .readme :global(:where(h5, h6)) {
+    @apply font-mono text-2xs uppercase tracking-widest text-muted;
+  }
+  .readme :global(:where(p, ul, ol, pre, table, blockquote)) {
+    @apply my-3;
+  }
+  .readme :global(ul) {
+    @apply list-disc pl-5 marker:text-muted;
+  }
+  .readme :global(ol) {
+    @apply list-decimal pl-5 marker:text-muted;
+  }
+  .readme :global(li) {
+    @apply my-1;
+  }
+  .readme :global(a) {
+    @apply text-accent underline-offset-2 hover:underline;
+  }
+  .readme :global(:not(pre) > code) {
+    @apply rounded-sm bg-surface px-1 py-0.5 font-mono text-[0.8em] text-default;
+  }
+  .readme :global(pre) {
+    @apply zed-scroll overflow-x-auto rounded-sm border border-line-subtle bg-surface p-3 font-mono text-xs leading-relaxed text-default;
+  }
+  .readme :global(blockquote) {
+    @apply border-l-2 border-line pl-4 text-muted;
+  }
+  .readme :global(img) {
+    @apply inline-block h-auto max-w-full rounded-sm;
+  }
+  .readme :global(table) {
+    @apply block overflow-x-auto font-mono text-xs;
+  }
+  .readme :global(:where(th, td)) {
+    @apply border border-line-subtle px-2 py-1 text-left;
+  }
+  .readme :global(hr) {
+    @apply my-6 border-line-subtle;
+  }
+</style>

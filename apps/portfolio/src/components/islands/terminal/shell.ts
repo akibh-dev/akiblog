@@ -9,10 +9,11 @@ import { renderEntry } from "./render";
 import type { HistoryEntry, OutputLine, PortfolioData, Segment } from "./types";
 
 export function mountTerminal(root: HTMLElement) {
-  // blog posts are build-time API data, delivered on the element by
-  // Terminal.astro (data-blog-posts); everything else is the static module
+  // blog posts + projects are build-time API data, delivered on the element by
+  // Terminal.astro (data-blog-posts, data-projects); everything else is the static module
   const blogPosts = JSON.parse(root.dataset.blogPosts ?? "[]") as PortfolioData["blogPosts"];
-  const data: PortfolioData = { ...portfolioData, blogPosts };
+  const projects = JSON.parse(root.dataset.projects ?? "[]") as PortfolioData["projects"];
+  const data: PortfolioData = { ...portfolioData, blogPosts, projects };
   const scroller = root.querySelector<HTMLElement>("[data-scroller]")!;
   const log = root.querySelector<HTMLElement>("[data-log]")!;
   const input = root.querySelector<HTMLInputElement>("[data-input]")!;

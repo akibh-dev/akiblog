@@ -1,7 +1,7 @@
 ---
 /* For more details, see docs/portfolio/implementation-notes.md#src-components-islands-projects-projectsisland-astro-note-1. */
 import { FileTextIcon } from "../../../icons";
-import { toProjectFile, type ProjectItem } from "./types";
+import type { ProjectFile } from "./types";
 import TitleBar from "./chrome/TitleBar.astro";
 import MenuBar from "./chrome/MenuBar.astro";
 import TabBar from "./chrome/TabBar.astro";
@@ -10,15 +10,17 @@ import StatusBar from "./chrome/StatusBar.astro";
 import ProjectPanel from "./chrome/ProjectPanel.astro";
 import ReadmePanel from "./chrome/ReadmePanel.astro";
 import Minimap from "./chrome/Minimap.astro";
+import FileFinder from "./chrome/FileFinder.astro";
 
 interface Props {
-  projects: ProjectItem[];
-  repoUrl?: string;
+  projects: ProjectFile[];
+  /** non-empty tree folders in render order */
+  groups: string[];
+  /** account links for the panel footer */
+  profiles: { label: string; url: string }[];
 }
-const { projects, repoUrl } = Astro.props;
-
-const files = projects.map(toProjectFile);
-const firstFile = files[0];
+const { projects: files, groups, profiles } = Astro.props;
+const firstFile = files[0]!;
 ---
 
 {
@@ -32,7 +34,7 @@ const firstFile = files[0];
           data-grid
           class="grid h-[34rem] md:h-[38rem] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)] lg:grid-rows-none"
         >
-          <ProjectPanel files={files} repoUrl={repoUrl} />
+          <ProjectPanel files={files} groups={groups} profiles={profiles} />
 
           {/* right section — tab bar + breadcrumbs are fixed rows INSIDE
               the editor column; both hidden when no buffer is open */}
@@ -70,6 +72,7 @@ const firstFile = files[0];
 
         <StatusBar file={firstFile} />
       </div>
+      <FileFinder files={files} />
     </div>
   )
 }

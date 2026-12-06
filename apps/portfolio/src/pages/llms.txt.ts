@@ -2,12 +2,15 @@
 import type { APIRoute } from "astro";
 import { portfolioData } from "../data/portfolio";
 import { getBlogPosts } from "../lib/blog";
+import { getProjects } from "../lib/projects";
 
 export const prerender = true;
 
 export const GET: APIRoute = async ({ site }) => {
-  const { meta, bio, education, skills, projects, competitiveMetrics, socials } = portfolioData;
+  const { meta, bio, education, skills, competitiveMetrics, socials } = portfolioData;
   const blogPosts = await getBlogPosts();
+  // archived repos stay out of the summary; featured first (getProjects order)
+  const projects = (await getProjects()).projects.filter((p) => p.group !== "archive");
   const origin = (site ?? new URL(meta.siteUrl)).origin;
 
   const lines = [
@@ -23,8 +26,9 @@ export const GET: APIRoute = async ({ site }) => {
     "## Projects",
     "",
     ...projects.map((p) => {
-      const link = p.liveUrl ?? p.githubUrl ?? origin;
-      const extra = [p.githubUrl && p.liveUrl ? `source: ${p.githubUrl}` : "", `stack: ${p.techStack.join(", ")}`, `status: ${p.status}`]
+      const code = p.sources[0]?.url;
+      const link = p.liveUrl ?? code ?? origin;
+      const extra = [code && p.liveUrl ? `source: ${code}` : "", p.stack.length ? `stack: ${p.stack.join(", ")}` : "", p.featured ? "featured" : `category: ${p.category}`]
         .filter(Boolean)
         .join("; ");
       return `- [${p.title}](${link}): ${p.description} (${extra})`;

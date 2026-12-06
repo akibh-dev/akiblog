@@ -3,8 +3,20 @@
 import type { portfolioData } from "../../../data/portfolio";
 import type { ThemeMode } from "../../../lib/theme";
 
-/** Inferred straight from the data file — the terminal can't drift from content. */
-export type PortfolioData = typeof portfolioData;
+/** Slim build-time project record (lib/projects.ts → Terminal.astro data attribute). */
+export interface TerminalProject {
+  title: string;
+  name: string;
+  group: string;
+  description: string;
+  stack: string[];
+  sources: { host: "github" | "forgejo"; url: string }[];
+  liveUrl?: string;
+}
+
+/** Inferred straight from the data file — the terminal can't drift from content.
+ *  Projects are build-time data, merged in by shell.ts. */
+export type PortfolioData = typeof portfolioData & { projects: TerminalProject[] };
 
 export type Tone =
   | "default"

@@ -4,9 +4,11 @@ import { bootEntries } from "./boot";
 import { LINK_CLASS, TONE_CLASS } from "./render";
 import type { PortfolioData } from "./types";
 import { getBlogPosts } from "../../../lib/blog";
+import { getProjects } from "../../../lib/projects";
 
 interface Props {
-  data: PortfolioData;
+  /** static content model; projects are added below from build-time data */
+  data: Omit<PortfolioData, "projects">;
   /** full-bleed mode: no own frame — the host section draws the lines */
   flush?: boolean;
 }
@@ -15,6 +17,16 @@ const { data, flush = false } = Astro.props;
    portfolioData module the client imports — so they ride to shell.ts in a
    data attribute (JSON, CSP-safe: no inline script) */
 const blogPosts = await getBlogPosts();
+// same build-time path for projects; only the public, display-ready fields
+const projects: PortfolioData["projects"] = (await getProjects()).projects.map((p) => ({
+  title: p.title,
+  name: p.name,
+  group: p.group,
+  description: p.description,
+  stack: p.stack,
+  sources: p.sources.map(({ host, url }) => ({ host, url })),
+  ...(p.liveUrl ? { liveUrl: p.liveUrl } : {}),
+}));
 
 let n = 0;
 const boot = bootEntries(data, () => ++n);
@@ -23,6 +35,7 @@ const boot = bootEntries(data, () => ++n);
 <div
   data-terminal
   data-blog-posts={JSON.stringify(blogPosts)}
+  data-projects={JSON.stringify(projects)}
   class:list={["overflow-hidden bg-surface", !flush && "rounded-md border border-line-subtle shadow-2xs"]}
 >
   {/* window chrome — macOS traffic lights, decorative by design */}

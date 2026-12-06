@@ -1,70 +1,36 @@
 /* For more details, see docs/portfolio/implementation-notes.md#src-components-islands-projects-types-ts-note-1. */
+/**
+ * Workspace-side helpers. The project shape itself is the canonical
+ * Project from lib/projects-resolve.ts (one type for workspace, terminal
+ * and llms.txt). Type-only import: nothing build-only reaches the browser.
+ */
+export type { Project as ProjectFile, Placement } from "../../../lib/projects-resolve";
 
-export interface ProjectItem {
-  title: string;
-  description: string;
-  techStack: string[];
-  githubUrl?: string;
-  liveUrl?: string;
-  featured?: boolean;
-  status: "active" | "shipped" | "wip";
-  /**
-   * Optional real README bullets. When absent, the workspace falls back to
-   * DUMMY_HIGHLIGHTS (see dummy.ts) — delete that file once real
-   * `highlights` land in data/portfolio.ts.
-   */
-  highlights?: string[];
-}
-
-export type TreeGroup = "featured" | "archive";
-
-/** A project adapted to its fake-filesystem representation. */
-export interface ProjectFile extends ProjectItem {
-  id: string; // slug — used as the Tabs value
-  file: string; // "akiblog-edge-platform.md" — tree/tab/breadcrumb label
-  group: TreeGroup; // tree folder the file lives under
-}
-
-/** title → file mapping. Deterministic so SSR and hydration always agree. */
-export function toProjectFile(p: ProjectItem): ProjectFile {
-  const slug = p.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-  return { ...p, id: slug, file: `${slug}.md`, group: p.featured ? "featured" : "archive" };
-}
-
-/** Folder render order in the project panel. */
-export const GROUP_ORDER: { key: TreeGroup; label: string }[] = [
-  { key: "featured", label: "featured" },
-  { key: "archive", label: "archive" },
-];
-
-interface StatusMeta {
-  label: string;
-  /** dirty = "uncommitted changes" → tab dot + tree git dot. */
-  dirty: boolean;
-  dotClass: string;
-  textClass: string;
-}
-
-export const STATUS_META: Record<ProjectItem["status"], StatusMeta> = {
-  active: {
-    label: "active",
-    dirty: true,
-    dotClass: "bg-emerald-500",
-    textClass: "text-emerald-600 dark:text-emerald-400",
-  },
-  wip: {
-    label: "wip",
-    dirty: true,
-    dotClass: "bg-amber-500",
-    textClass: "text-amber-600 dark:text-amber-400",
-  },
-  shipped: {
-    label: "shipped",
-    dirty: false,
-    dotClass: "bg-muted",
-    textClass: "text-muted",
-  },
+/** GitHub linguist colors for the languages these repos actually use. */
+const LANG_COLOR: Record<string, string> = {
+  TypeScript: "#3178c6",
+  JavaScript: "#f1e05a",
+  Python: "#3572A5",
+  Astro: "#ff5a03",
+  Kotlin: "#A97BFF",
+  Java: "#b07219",
+  Vue: "#41b883",
+  Go: "#00ADD8",
+  C: "#555555",
+  "C++": "#f34b7d",
+  Rust: "#dea584",
+  Dart: "#00B4AB",
+  HTML: "#e34c26",
+  CSS: "#663399",
+  SCSS: "#c6538c",
+  Shell: "#89e051",
+  Dockerfile: "#384d54",
+  HCL: "#844FBA",
+  "Jupyter Notebook": "#DA5B0B",
+  TeX: "#3D6117",
+  MDX: "#fcb32c",
 };
+export const langColor = (name: string) => LANG_COLOR[name] ?? "#9ca3af";
+
+/** "GitHub" / "Forgejo" for labels. */
+export const HOST_LABEL = { github: "GitHub", forgejo: "Forgejo" } as const;

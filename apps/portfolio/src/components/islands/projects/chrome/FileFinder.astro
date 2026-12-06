@@ -1,0 +1,64 @@
+---
+/* For more details, see docs/portfolio/implementation-notes.md#src-components-islands-projects-chrome-filefinder-astro-note-1. */
+/**
+ * Zed-style "Go to file" palette (Ctrl/⌘+P, or the search buttons with
+ * data-open-finder). A native <dialog> gives modality, Esc and focus
+ * return for free; the list is pre-rendered here and filtered by
+ * controller.ts. Query syntax: words fuzzy-match the name/title,
+ * @word filters the folder/category, #word the language.
+ */
+import LangIcon from "./LangIcon.astro";
+import type { ProjectFile } from "../types";
+
+interface Props {
+  files: ProjectFile[];
+}
+const { files } = Astro.props;
+---
+
+<dialog
+  data-finder
+  aria-label="Go to file"
+  class="m-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] rounded-md border border-line-subtle bg-surface p-0 text-default shadow-xl backdrop:bg-black/40"
+>
+  <div class="flex items-center gap-2 border-b border-line-subtle px-3">
+    <span aria-hidden="true" class="font-mono text-xs text-muted">›</span>
+    <input
+      data-finder-input
+      type="text"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="projects-finder-list"
+      aria-autocomplete="list"
+      aria-label="Search projects"
+      placeholder="Search projects…  @web  #go"
+      spellcheck="false"
+      autocomplete="off"
+      class="h-10 min-w-0 flex-1 bg-transparent font-mono text-xs outline-none placeholder:text-muted"
+    />
+  </div>
+  <ul id="projects-finder-list" role="listbox" aria-label="Projects" class="zed-scroll max-h-80 overflow-y-auto py-1">
+    {
+      files.map((f) => (
+        <li
+          role="option"
+          id={`finder-${f.id}`}
+          aria-selected="false"
+          data-finder-item={f.id}
+          data-name={`${f.title} ${f.name}`.toLowerCase()}
+          data-cats={`${f.group} ${f.category}`.toLowerCase()}
+          data-lang={(f.language ?? "").toLowerCase()}
+          class="flex cursor-pointer items-center gap-2 px-3 py-1.5 font-mono text-xs text-subtle aria-selected:bg-control-hover aria-selected:text-default"
+        >
+          <LangIcon lang={f.language} />
+          <span class="truncate">{f.file}</span>
+          <span class="ml-auto shrink-0 text-2xs text-muted">{f.group}/</span>
+        </li>
+      ))
+    }
+  </ul>
+  <p data-finder-empty hidden class="px-3 py-4 font-mono text-xs text-muted">No matching projects</p>
+  <p class="border-t border-line-subtle px-3 py-1.5 font-mono text-2xs text-muted">
+    ↑↓ navigate · ↵ open · esc close
+  </p>
+</dialog>

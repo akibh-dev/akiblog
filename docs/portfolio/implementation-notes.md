@@ -17,9 +17,12 @@ Source links are relative to this guide; paths in the original notes are relativ
 - [`astro.config.mjs`](#astro-config-mjs)
 - [`functions/api/contact.ts`](#functions-api-contact-ts)
 - [`src/data/portfolio.ts`](#src-data-portfolio-ts)
+- [`src/data/projects.ts`](#src-data-projects-ts)
 - [`src/data/sections.ts`](#src-data-sections-ts)
 - [`src/env.d.ts`](#src-env-d-ts)
 - [`src/lib/blog.ts`](#src-lib-blog-ts)
+- [`src/lib/projects.ts`](#src-lib-projects-ts)
+- [`src/lib/projects-resolve.ts`](#src-lib-projects-resolve-ts)
 - [`src/lib/theme.ts`](#src-lib-theme-ts)
 - [`wrangler.toml`](#wrangler-toml)
 
@@ -38,6 +41,8 @@ Source links are relative to this guide; paths in the original notes are relativ
 - [`src/components/islands/projects/ProjectsIsland.astro`](#src-components-islands-projects-projectsisland-astro)
 - [`src/components/islands/projects/chrome/Breadcrumbs.astro`](#src-components-islands-projects-chrome-breadcrumbs-astro)
 - [`src/components/islands/projects/chrome/ChromeButton.astro`](#src-components-islands-projects-chrome-chromebutton-astro)
+- [`src/components/islands/projects/chrome/FileFinder.astro`](#src-components-islands-projects-chrome-filefinder-astro)
+- [`src/components/islands/projects/chrome/LangIcon.astro`](#src-components-islands-projects-chrome-langicon-astro)
 - [`src/components/islands/projects/chrome/MenuBar.astro`](#src-components-islands-projects-chrome-menubar-astro)
 - [`src/components/islands/projects/chrome/Minimap.astro`](#src-components-islands-projects-chrome-minimap-astro)
 - [`src/components/islands/projects/chrome/ProjectPanel.astro`](#src-components-islands-projects-chrome-projectpanel-astro)
@@ -46,7 +51,6 @@ Source links are relative to this guide; paths in the original notes are relativ
 - [`src/components/islands/projects/chrome/TabBar.astro`](#src-components-islands-projects-chrome-tabbar-astro)
 - [`src/components/islands/projects/chrome/TitleBar.astro`](#src-components-islands-projects-chrome-titlebar-astro)
 - [`src/components/islands/projects/controller.ts`](#src-components-islands-projects-controller-ts)
-- [`src/components/islands/projects/dummy.ts`](#src-components-islands-projects-dummy-ts)
 - [`src/components/islands/projects/scrollbars.ts`](#src-components-islands-projects-scrollbars-ts)
 - [`src/components/islands/projects/types.ts`](#src-components-islands-projects-types-ts)
 - [`src/components/islands/terminal/Terminal.astro`](#src-components-islands-terminal-terminal-astro)
@@ -101,6 +105,8 @@ Source: [`.github/workflows/portfolio-deploy.yml`](../../.github/workflows/portf
 
 ### Overview
 
+**Update (plan 34):** a weekly `schedule` (Mondays 00:17 UTC) rebuilds so repo changes appear. The build step gets `PROJECTS_GH_TOKEN` (a classic PAT with no scopes, stored as a repository secret) when set, else the automatic `GITHUB_TOKEN`, for pinned repos and higher API limits.
+
 Portfolio → Cloudflare Pages deployment
 
 Documentation & Implementation POC:
@@ -137,6 +143,8 @@ Source: [`apps/portfolio/astro.config.mjs`](../../apps/portfolio/astro.config.mj
 <a id="astro-config-mjs-note-1"></a>
 
 ### Overview
+
+**Update (plan 34):** `img-src` adds raw.githubusercontent.com, user-images.githubusercontent.com and git.akibh.dev for README images (keep in sync with `README_IMG_HOSTS` in src/lib/projects.ts).
 
 Standalone Astro configuration for the minimalist personal portfolio.
 
@@ -231,6 +239,8 @@ Source: [`apps/portfolio/src/data/portfolio.ts`](../../apps/portfolio/src/data/p
 
 ### Overview
 
+**Update (plan 34):** projects moved out: lib/projects.ts discovers them and data/projects.ts holds the editorial placement.
+
 Centralized portfolio content model derived from akibh.dev and the legacy portfolio repository.
 
 POC / Implementation Architecture:
@@ -261,6 +271,29 @@ down to a few strings instead of shipping the entire dataset to the browser.
 
 Edit freely — keep each quote a single line; quotation marks are rendered
 by the component, attribution included in the string.
+
+<a id="src-data-projects-ts"></a>
+
+## src/data/projects.ts
+
+Source: [`apps/portfolio/src/data/projects.ts`](../../apps/portfolio/src/data/projects.ts).
+
+<a id="src-data-projects-ts-note-1"></a>
+
+### Overview
+
+Editorial control for the Projects workspace (plan 34). Discovery is automatic (lib/projects.ts); everything about *where* a repo shows up lives here.
+
+Placement, first match wins: `EXCLUDE` (hidden; forks hidden unless in `INCLUDE_FORKS`) → `ARCHIVED` (archive/, beats pins) → featured (GitHub pins, or `FALLBACK_PINNED` without a token, plus `FEATURED_EXTRA`, minus `NOT_FEATURED`) → `CATEGORY_OF` → misc/. Names match case-insensitively. `MIRRORS` merges same-named repos on both hosts into one project (primary host first, stars kept per host); unlisted same-name pairs stay separate. `OVERRIDES` replaces title/description/live URL/stack; `MANUAL` adds projects with no public repo.
+
+WHY EDITORIAL MAPS (not topics or language heuristics): the repos have almost no topics, and language guesses misfile projects. A one-line edit here plus the next deploy (push, weekly cron, manual dispatch) moves a project.
+
+Example — move `queryCraft` to web and feature a Forgejo-only repo:
+
+```ts
+CATEGORY_OF.queryCraft = "web";        // in the object literal
+export const FEATURED_EXTRA = ["tic-tac-toe"];
+```
 
 <a id="src-data-sections-ts"></a>
 
@@ -356,6 +389,38 @@ moved to it. The post `url`s themselves come from the blog
 
 POC:
   const posts = await getBlogPosts();   // BlogPost[] (data/portfolio.ts)
+
+<a id="src-lib-projects-ts"></a>
+
+## src/lib/projects.ts
+
+Source: [`apps/portfolio/src/lib/projects.ts`](../../apps/portfolio/src/lib/projects.ts).
+
+<a id="src-lib-projects-ts-note-1"></a>
+
+### Overview
+
+Build-time discovery for the workspace, the terminal and llms.txt, memoized per build like `getBlogPosts()`. GitHub: `/users/akibh-dev/repos` (paged via `Link`, same-origin only) + GraphQL `pinnedItems`. Forgejo: `/api/v1/users/akib/repos` (paged). Then, only for repos that render: languages + README.
+
+WHY A TOKEN FOR PUBLIC DATA: GitHub exposes pinned repos only through GraphQL, which needs auth even for public reads, and anonymous REST allows 60 requests/hour per IP while one build makes ~50. CI passes the automatic `GITHUB_TOKEN` to the build step only; locally run `GITHUB_TOKEN=$(gh auth token) bun --filter portfolio dev`. Without a token the build still works: pins come from `FALLBACK_PINNED` and a warning is logged. The token never reaches `dist/` (only derived, public fields are rendered).
+
+README rendering: Astro's own markdown pipeline (`@astrojs/markdown-remark`) with `rehype-raw` → `rehype-sanitize` (GitHub-like schema, ids prefixed per project) → URL rewrite (relative links to the repo web view, relative images to raw files, images from hosts outside `README_IMG_HOSTS` dropped so the CSP `img-src` stays short) → heading demotion under the panel's h3 with page-unique ids. READMEs over 60 KB are truncated with a link to the rest.
+
+Failure policy: a host that fails contributes nothing (warning; the other host + `MANUAL` still render); a failed languages/README call empties only that field; invalid editorial config or duplicate ids fail the build.
+
+<a id="src-lib-projects-resolve-ts"></a>
+
+## src/lib/projects-resolve.ts
+
+Source: [`apps/portfolio/src/lib/projects-resolve.ts`](../../apps/portfolio/src/lib/projects-resolve.ts).
+
+<a id="src-lib-projects-resolve-ts-note-1"></a>
+
+### Overview
+
+Pure placement: raw repos + pins + data/projects.ts → ordered `Project[]` and the non-empty folder list. No network or Astro imports, so `apps/portfolio/tests/projects-resolve.test.ts` exercises it directly (`bun test apps/portfolio/tests`).
+
+`Project` is the one canonical shape for the workspace, terminal and llms.txt. Ids are `host-owner-repo` (stable across title edits); file labels get an `@host` suffix when two unmerged repos share a name. `safeLiveUrl` keeps https homepages only and drops ones pointing back at a code host. `active` = pushed in the last 30 days (green dot).
 
 <a id="src-lib-theme-ts"></a>
 
@@ -824,6 +889,8 @@ Source: [`apps/portfolio/src/components/islands/projects/chrome/Breadcrumbs.astr
 
 ### Overview
 
+**Update (plan 34):** a single breadcrumb bar; the controller rewrites the folder/file segments from the active panel (`data-group`, `data-file`). One bar per project cost ~4 KB each. The search button opens the file finder.
+
 Breadcrumb fixed row — Astro port of EditorBreadcrumbs.tsx.
 
 POC / PRE-RENDERED PER FILE: the React version derived the path from
@@ -860,6 +927,30 @@ so "desktop-only" icons leaked into the 390px status bar.
 
 WIRING: no on* props in Astro — interactivity comes from controller.ts
 via data-* hooks passed through `{...rest}`.
+
+<a id="src-components-islands-projects-chrome-filefinder-astro"></a>
+
+## src/components/islands/projects/chrome/FileFinder.astro
+
+Source: [`apps/portfolio/src/components/islands/projects/chrome/FileFinder.astro`](../../apps/portfolio/src/components/islands/projects/chrome/FileFinder.astro).
+
+<a id="src-components-islands-projects-chrome-filefinder-astro-note-1"></a>
+
+### Overview
+
+Zed-style "Go to file" palette. Opens with Ctrl/⌘+P while the workspace is on screen (so printing still works elsewhere) or any `[data-open-finder]` button (status bar, breadcrumb bar). Native `<dialog>` = modality, Esc and focus return without extra code; input is a combobox with `aria-activedescendant` over a listbox. Words fuzzy-match title/name, `@web` filters by folder or category, `#go` by language. Filtering lives in controller.ts.
+
+<a id="src-components-islands-projects-chrome-langicon-astro"></a>
+
+## src/components/islands/projects/chrome/LangIcon.astro
+
+Source: [`apps/portfolio/src/components/islands/projects/chrome/LangIcon.astro`](../../apps/portfolio/src/components/islands/projects/chrome/LangIcon.astro).
+
+<a id="src-components-islands-projects-chrome-langicon-astro-note-1"></a>
+
+### Overview
+
+Tree/tab/finder file icon from the project's primary language, reusing src/icons and tinted with the linguist color; unknown languages fall back to the plain file glyph.
 
 <a id="src-components-islands-projects-chrome-menubar-astro"></a>
 
@@ -907,6 +998,8 @@ Source: [`apps/portfolio/src/components/islands/projects/chrome/Minimap.astro`](
 <a id="src-components-islands-projects-chrome-minimap-astro-note-1"></a>
 
 ### Overview
+
+**Update (plan 34):** rows now follow the README outline extracted at build; segments are bare `<i>` elements styled by a few global rules to keep ~30 minimaps small.
 
 Decorative minimap — a right-edge strip of tiny colored
              bars representing the README's shape, like Zed/VS Code's
@@ -982,6 +1075,8 @@ Source: [`apps/portfolio/src/components/islands/projects/chrome/ReadmePanel.astr
 
 ### Overview
 
+**Update (plan 34):** renders the repository README (sanitized at build) under source badges and a language bar; projects without a README show a short note. Panel `data-*` (branch, lang, stars, pushed, group, file) feed the status bar and breadcrumbs.
+
 One project rendered as its README.md preview — Astro port
              of ReadmePreview.tsx + the Tabs.Panel wrapper.
 
@@ -1011,6 +1106,8 @@ Source: [`apps/portfolio/src/components/islands/projects/chrome/StatusBar.astro`
 <a id="src-components-islands-projects-chrome-statusbar-astro-note-1"></a>
 
 ### Overview
+
+**Update (plan 34):** shows the real default branch, primary language, stars of the primary source and a relative "pushed … ago" (computed in the browser so it never goes stale between builds). The branch icon has no dot.
 
 Bottom status bar — full Zed chrome. Astro port of
              EditorStatusBar.tsx, layout unchanged:
@@ -1098,6 +1195,8 @@ Source: [`apps/portfolio/src/components/islands/projects/controller.ts`](../../a
 
 ### Overview
 
+**Update (plan 34):** folders are read from the DOM (only featured/ starts open; opening a file in a collapsed folder expands it), the status bar/breadcrumbs update from panel data, and the file finder (fuzzy + `@folder` / `#lang` filters) lives here.
+
 State machine + ARIA for the pre-rendered Zed workspace —
              replaces ProjectWorkspace.tsx's React state and Base UI's
              Tabs/Menu behaviors (plan 18).
@@ -1124,25 +1223,6 @@ BEHAVIOR PARITY with the React version: open-activate-close semantics,
 bounded history deque (8), neighbor fallback on close, scroll-reset on
 buffer switch, panel stays MOUNTED on sidebar toggle (folder state
 survives), Ctrl-free actionless chrome stays actionless.
-
-<a id="src-components-islands-projects-dummy-ts"></a>
-
-## src/components/islands/projects/dummy.ts
-
-Source: [`apps/portfolio/src/components/islands/projects/dummy.ts`](../../apps/portfolio/src/components/islands/projects/dummy.ts).
-
-<a id="src-components-islands-projects-dummy-ts-note-1"></a>
-
-### Overview
-
-TODO(data): placeholder README "Highlights" bullets, keyed
-             by project title.
-
-WHY A SEPARATE FILE (and not inline in the renderer): dummy content
-should be trivially deletable. Once real `highlights` land on the
-project objects in data/portfolio.ts, delete this file and collapse
-`getHighlights` to `p.highlights ?? []` at its two call sites
-(ReadmePreview, EditorStatusBar). Nothing else changes.
 
 <a id="src-components-islands-projects-scrollbars-ts"></a>
 
@@ -1173,6 +1253,8 @@ Source: [`apps/portfolio/src/components/islands/projects/types.ts`](../../apps/p
 
 ### Overview
 
+**Update (plan 34):** the project shape is now the canonical `Project` from lib/projects-resolve.ts (type-only import); `toProjectFile`, `STATUS_META` and the fixed featured/archive groups are gone — folders come from the data. This file keeps language colors and host labels.
+
 Shared types + pure mapping helpers for the Zed-workspace
              project browser.
 
@@ -1194,6 +1276,8 @@ Source: [`apps/portfolio/src/components/islands/terminal/Terminal.astro`](../../
 <a id="src-components-islands-terminal-terminal-astro-note-1"></a>
 
 ### Overview
+
+**Update (plan 34):** also serializes the public project fields to `data-projects`; `projects [folder]` and `project <n|name>` use it.
 
 Interactive portfolio shell — pure Astro edition.
 
@@ -2733,6 +2817,8 @@ Source: [`apps/portfolio/src/pages/llms.txt.ts`](../../apps/portfolio/src/pages/
 <a id="src-pages-llms-txt-ts-note-1"></a>
 
 ### Overview
+
+**Update (plan 34):** projects come from `getProjects()`; archived ones are left out.
 
 /llms.txt — the site in plain Markdown for LLMs and AI
              agents, following the llms.txt proposal (https://llmstxt.org):

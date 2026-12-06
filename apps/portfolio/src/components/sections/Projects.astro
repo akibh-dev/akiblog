@@ -2,14 +2,19 @@
 /* For more details, see docs/portfolio/implementation-notes.md#src-components-sections-projects-astro-note-1. */
 import SectionShell from "../ui/SectionShell.astro";
 import ProjectsIsland from "../islands/projects/ProjectsIsland.astro";
-import { portfolioData } from "../../data/portfolio";
+import { getProjects } from "../../lib/projects";
+import { SOURCES } from "../../data/projects";
 
-const { projects, socials } = portfolioData;
-const repoUrl = socials.find((s) => s.name === "GitHub")?.url;
+// build-time discovery from GitHub + Forgejo (lib/projects.ts)
+const { projects, groups } = await getProjects();
+const profiles = [
+  { label: "GitHub", url: `${SOURCES.github.web}/${SOURCES.github.owner}` },
+  { label: "Forgejo", url: `${SOURCES.forgejo.web}/${SOURCES.forgejo.owner}` },
+];
 ---
 
 {/* For more details, see docs/portfolio/implementation-notes.md#src-components-sections-projects-astro-note-2. */}
 <SectionShell id="projects" pad="p-0">
   <h2 class="sr-only">Projects</h2>
-  <ProjectsIsland projects={projects} repoUrl={repoUrl} />
+  <ProjectsIsland projects={projects} groups={groups} profiles={profiles} />
 </SectionShell>

@@ -15,7 +15,8 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'self'",
-        "img-src 'self' data: https://blog.akibh.dev https://akiblog.pages.dev",
+        // README images in the Projects workspace: keep in sync with README_IMG_HOSTS (src/lib/projects.ts)
+        "img-src 'self' data: https://blog.akibh.dev https://akiblog.pages.dev https://raw.githubusercontent.com https://user-images.githubusercontent.com https://git.akibh.dev",
         "font-src 'self'",
         "connect-src 'self' https://cloudflareinsights.com",
         "frame-src https://challenges.cloudflare.com",

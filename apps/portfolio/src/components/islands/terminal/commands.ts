@@ -80,15 +80,27 @@ const projects: Command = {
   name: "projects",
   aliases: ["ls"],
   description: "list repositories",
-  execute: ({ data }) => [
-    [t(`${data.projects.length} repositories — run 'project <n|name>' for detail`, "muted")],
-    blank(),
-    ...data.projects.map((p, i) => [
-      t(` ${i}  `, "muted"),
-      t(p.title.padEnd(40)),
-      t(`[${p.status}]`, p.status === "shipped" ? "success" : "warning"),
-    ]),
-  ],
+  usage: "projects [folder]",
+  execute: ({ args, data }) => {
+    // optional folder filter: projects web | projects featured | projects archive
+    const want = args[0]?.toLowerCase().replace(/\/$/, "");
+    const rows = data.projects
+      .map((p, i) => ({ p, i }))
+      .filter(({ p }) => !want || p.group.startsWith(want));
+    if (!rows.length) {
+      const folders = [...new Set(data.projects.map((p) => p.group))].join(" · ");
+      return [[t(`no folder '${want}' — try: ${folders}`, "warning")]];
+    }
+    return [
+      [t(`${rows.length} repositories — run 'project <n|name>' for detail`, "muted")],
+      blank(),
+      ...rows.map(({ p, i }) => [
+        t(` ${String(i).padStart(2)}  `, "muted"),
+        t(p.title.padEnd(36)),
+        t(`${p.group}/`, p.group === "featured" ? "success" : p.group === "archive" ? "muted" : "subtle"),
+      ]),
+    ];
+  },
 };
 
 const project: Command = {
@@ -101,7 +113,7 @@ const project: Command = {
 
     const found = /^\d+$/.test(query)
       ? data.projects[Number(query)]
-      : data.projects.find((p) => p.title.toLowerCase().includes(query));
+      : data.projects.find((p) => p.title.toLowerCase().includes(query) || p.name.toLowerCase().includes(query));
 
     if (!found) {
       return [
@@ -112,14 +124,12 @@ const project: Command = {
 
     return [
       [t(found.title, "accent")],
-      kv("status", t(`[${found.status}]`, found.status === "shipped" ? "success" : "warning")),
+      kv("folder", t(`${found.group}/`, found.group === "featured" ? "success" : "subtle")),
       blank(),
       [t(found.description, "subtle")],
       blank(),
-      kv("stack", t(found.techStack.join(", "))),
-      ...(found.githubUrl
-        ? [kv("code", link(shortUrl(found.githubUrl), found.githubUrl))]
-        : []),
+      ...(found.stack.length ? [kv("stack", t(found.stack.join(", ")))] : []),
+      ...found.sources.map((s) => kv(s.host === "github" ? "github" : "forgejo", link(shortUrl(s.url), s.url))),
       ...(found.liveUrl
         ? [kv("live", link(shortUrl(found.liveUrl), found.liveUrl))]
         : []),
