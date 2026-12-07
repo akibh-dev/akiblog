@@ -6,7 +6,7 @@
  *
  * WHY THIS CONTENT (POC / rule for future edits): every statement below was
  * checked against the code, not copied from a template —
- *   contact form  → functions/api/contact.ts → mailer Worker (akibh-dev/mailer):
+ *   contact form  → functions/api/contact.ts → Purelymail SMTP (plan35):
  *                   name/email/message are emailed, never stored; the IP is
  *                   used for an in-memory rate limit + Turnstile `remoteip`
  *   Turnstile     → Contact.astro (lazy, invisible widget)
@@ -58,8 +58,8 @@ const updated = LEGAL_UPDATED["/privacy/"];
       marketing.
     </li>
     <li>
-      <strong>How:</strong> the form is sent to a small Cloudflare Worker that checks it and forwards it as an email,
-      through Cloudflare Email Routing, to my personal inbox (Gmail, by Google). The site keeps{" "}
+      <strong>How:</strong> the form is sent to this site's own server code on Cloudflare, which checks it and emails it
+      to my inbox at <a href="https://purelymail.com">Purelymail</a>, my email provider. The site keeps{" "}
       <strong>no database</strong> of messages.
     </li>
     <li>
@@ -148,8 +148,8 @@ const updated = LEGAL_UPDATED["/privacy/"];
 
   <h2>Who else sees data</h2>
   <p>
-    Only the services named above, each for its stated job: Cloudflare (hosting, Turnstile, analytics, email
-    delivery), Google (my email inbox), and GitHub (comments with giscus, and README pictures in the Projects
+    Only the services named above, each for its stated job: Cloudflare (hosting, Turnstile, analytics),
+    Purelymail (my email: it delivers and stores the messages you send me), and GitHub (comments with giscus, and README pictures in the Projects
     section). Their servers may be outside your
     country, including in the United States. I don't sell, rent or share data with anyone else, and I'd only hand it
     over if the law required it.

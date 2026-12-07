@@ -5,7 +5,7 @@
  * Change a page's text → change its date here in the same commit.
  */
 export const LEGAL_UPDATED = {
-  "/privacy/": "2026-12-06",
+  "/privacy/": "2026-12-07",
   "/terms/": "2026-10-23",
-  "/security/": "2026-10-23",
+  "/security/": "2026-12-07",
 } as const;
