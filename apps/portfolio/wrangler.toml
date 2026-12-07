@@ -4,7 +4,8 @@ name = "portfolio"
 compatibility_date = "2026-03-13"
 pages_build_output_dir = "dist"
 
-# Private Worker-to-Worker binding to the mailer (akibh-dev/mailer)
-[[services]]
-binding = "MAILER"
-service = "mailer"
+# Contact form → Purelymail SMTP (functions/api/contact.ts). Applies to production and preview.
+# Secrets (not here): wrangler pages secret put TURNSTILE_SECRET / SMTP_PASS --project-name portfolio
+[vars]
+CONTACT_EMAIL = "hello@akibh.dev"
+TURNSTILE_HOSTNAMES = "akibh.dev,www.akibh.dev"
