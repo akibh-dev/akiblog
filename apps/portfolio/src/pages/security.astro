@@ -11,7 +11,7 @@
  * good-faith safe harbour, what's out of scope (third-party platforms
  * report to their owners), and an honest "no bounty". Scope lists the real
  * moving parts: two static Cloudflare Pages sites, the /api/contact
- * function + the private mailer Worker, the blog's featured-posts API.
+ * function (sends via Purelymail SMTP), the blog's featured-posts API.
  */
 import LegalPage from "../layouts/LegalPage.astro";
 import { LEGAL_UPDATED } from "../data/legal";
@@ -67,13 +67,13 @@ const channels = socials.filter((s) => ["GitHub", "LinkedIn", "X"].includes(s.na
 
   <h2>Scope</h2>
   <ul>
-    <li><a href="https://akibh.dev">akibh.dev</a> — the portfolio, including the contact form (<code>/api/contact</code>) and the mail service behind it.</li>
+    <li><a href="https://akibh.dev">akibh.dev</a> — the portfolio, including the contact form (<code>/api/contact</code>).</li>
     <li><a href={meta.blogUrl}>blog.akibh.dev</a> — the blog, including <code>/api/featured</code>.</li>
   </ul>
   <h3>Out of scope</h3>
   <ul>
     <li>
-      Third-party services these sites use — Cloudflare (hosting, Turnstile), GitHub and giscus (comments), Google
+      Third-party services these sites use — Cloudflare (hosting, Turnstile), GitHub and giscus (comments), Purelymail
       (email). Please report those to their owners.
     </li>
     <li>Denial-of-service, load or spam testing, including flooding the contact form.</li>
