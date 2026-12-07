@@ -122,7 +122,7 @@ Documentation & Implementation POC:
   behind the Alpine/tarball flow in deploy.yml doesn't apply here.
 
 - Deploys with `wrangler pages deploy`, run from apps/portfolio so Wrangler
-  picks up wrangler.toml (MAILER service binding) and compiles
+  picks up wrangler.toml ([vars] for the contact form) and compiles
   functions/ (/api/contact) along with the static dist/.
   `--branch=main` makes it a PRODUCTION deployment.
 
@@ -133,7 +133,7 @@ Documentation & Implementation POC:
 
 Required GitHub repository secrets:
   CLOUDFLARE_API_TOKEN   token with "Cloudflare Pages: Edit" permission
-  CLOUDFLARE_ACCOUNT_ID  the account that owns the Pages project and `mailer`
+  CLOUDFLARE_ACCOUNT_ID  the account that owns the Pages project
 
 <a id="astro-config-mjs"></a>
 
@@ -197,40 +197,66 @@ Source: [`apps/portfolio/functions/api/contact.ts`](../../apps/portfolio/functio
 
 ### Overview
 
-Pages Function for POST /api/contact. Forwards the contact
-             form to the private `mailer` Worker over the MAILER service
-             binding (configured in wrangler.toml).
+Pages Function for POST /api/contact. Checks the form and emails it to
+CONTACT_EMAIL (hello@akibh.dev) through Purelymail SMTP (plan35). It replaced
+the old service binding to the private `mailer` Worker, which sent through
+Cloudflare Email Routing; Email Routing was switched off when the domain's
+MX moved to Purelymail.
 
   Browser ──POST /api/contact (same origin)──▶ this Function
-                                                 │ env.MAILER.fetch(request)
-                                                 ▼  (service binding, never public)
-                                               mailer Worker → Turnstile → Email Routing
+     rate limit → validate + honeypot → Turnstile Siteverify
+                                                 │ connect() TLS :465
+                                                 ▼
+                                   smtp.purelymail.com → hello@akibh.dev
 
 WHY THIS IMPLEMENTATION (POC / rationale):
 
-1. PAGES FUNCTION, NOT A WORKER SCRIPT — the portfolio is deployed to
-   Cloudflare Pages. Pages turns `functions/` into routes and generates
-   _routes.json, so ONLY /api/contact runs code; every other path stays
-   a static asset with no compute.
+1. PAGES FUNCTION — only /api/contact runs code; every other path stays a
+   static asset.
 
-2. HTTP ENTRYPOINT — Pages Functions call bindings via fetch(), and the
-   mailer exposes an HTTP entrypoint that runs the same checks as its RPC
-   `send()`. Forwarding the request unchanged keeps the Content-Type and
-   Cloudflare's CF-Connecting-IP header, which the mailer prefers over
-   any `ip` field in the body, so the per-IP rate limit can't be spoofed.
+2. PURELYMAIL, NOT A SENDING PROVIDER — the mailbox already lives there, and
+   Purelymail DKIM-signs relayed mail for akibh.dev, so the message passes
+   SPF/DKIM/DMARC (p=reject) with no extra DNS. Mail to our own mailbox
+   doesn't count against Purelymail's external-sending limit.
 
-3. NO SECRETS HERE — validation, the honeypot, the rate limit, Turnstile
-   Siteverify (secret + hostname check) and sending all live in the mailer.
+3. ORDER — validation runs BEFORE Siteverify so a typo doesn't burn the
+   single-use Turnstile token. The IP comes from CF-Connecting-IP only (never
+   the body), so the per-IP rate limit can't be spoofed.
 
-4. SAME ORIGIN — the form posts to its own host, so there is no CORS, and
-   the Turnstile token's hostname (akibh.dev) is in the mailer's
-   TURNSTILE_HOSTNAMES.
+4. EMAIL SHAPE — From "<name> via akibh.dev" <hello@akibh.dev>, To the same
+   mailbox, Reply-To the visitor, so Reply in the mail app answers them.
 
-5. FAIL SAFE — if the binding is missing (not configured, or local
-   `astro dev`), the visitor gets a JSON error they can read, not a crash page.
+5. SECRETS — TURNSTILE_SECRET and SMTP_PASS (a Purelymail app password with
+   SMTP scope only) are Pages secrets; CONTACT_EMAIL and TURNSTILE_HOSTNAMES
+   are plain vars in wrangler.toml. Missing config fails closed with a
+   readable JSON error.
 
 Types are declared locally so this file needs no @cloudflare/workers-types
 globals (which would clash with Astro's DOM types).
+
+<a id="functions-lib-contact-ts-note-1"></a>
+
+### functions/_lib/contact.ts
+
+The checks moved from the retired mailer Worker with the same behaviour:
+honeypot, URL-in-name and >3 links rejected, CR/LF stripped from header
+values (header injection), soft in-memory rate limit (10/min per isolate),
+and Turnstile with a hostname allow-list. `_lib` starts with an underscore
+so Pages doesn't turn it into a route. No cloudflare:* imports, so bun can
+test it (tests/contact-mail.test.ts).
+
+<a id="functions-lib-mail-ts-note-1"></a>
+
+### functions/_lib/mail.ts
+
+A minimal SMTP client over cloudflare:sockets: EHLO → AUTH PLAIN → MAIL →
+RCPT → DATA → QUIT over implicit TLS on port 465, with multi-line replies,
+dot-stuffing and CRLF normalisation. The body is base64 (76-char lines), so
+long lines and leading dots can't break the message; the name and subject
+use RFC 2047 encoded-words. connect() is injected so the test can drive the
+whole conversation with a fake server. A 10 s timer closes the socket so a
+stalled server can't hang the request. If HTML or attachments are ever
+needed, switch to the worker-mailer package instead of growing this.
 
 <a id="src-data-legal-ts"></a>
 
@@ -485,15 +511,15 @@ POC / Implementation Architecture:
   .github/workflows/portfolio-deploy.yml) uploads `dist` plus `functions/`.
 
 - Static Astro build served from Pages' edge. Only functions/api/contact.ts
-  runs code, and it forwards the contact form to the private `mailer` Worker
-  over the MAILER service binding below. The mailer has no public URL, so
-  the binding is the only way in.
+  runs code: it sends the contact form through Purelymail SMTP (plan35).
 
-- Top-level bindings apply to BOTH production and preview deployments.
+- Top-level [vars] apply to BOTH production and preview deployments.
 - The custom domain (akibh.dev) is attached in the dashboard:
   Pages → portfolio → Custom domains. Pages configs have no `routes`.
 
-- No secrets here; Turnstile's secret lives in the mailer only.
+- Secrets are NOT here: `wrangler pages secret put TURNSTILE_SECRET` and
+  `SMTP_PASS` (--project-name portfolio). Locally, put them in
+  apps/portfolio/.dev.vars (gitignored).
 
 <a id="public-headers"></a>
 
@@ -1930,8 +1956,8 @@ WHY THIS IMPLEMENTATION (POC / rationale):
    `btn-primary`); "Copy" is SECONDARY (`btn`, via CopyButton). Both
    carry cursor:pointer + the shared brand hover halo.
 
-7c. SEND BUTTON STATES — the mailer answers only after Cloudflare has
-   actually handed the email over, which takes a few seconds. Faking
+7c. SEND BUTTON STATES — /api/contact answers only after Purelymail has
+   actually accepted the email, which takes a few seconds. Faking
    an instant "sent" would lie on failures, so the wait stays honest and
    is made legible instead:
    - sending: the arrow becomes a spinner, a thin progress bar eases
@@ -1941,17 +1967,16 @@ WHY THIS IMPLEMENTATION (POC / rationale):
      once, and the status line gives a receipt (time + the address
      the reply will go to). After a few seconds it returns to idle,
      and the receipt fades out ~7s later so it doesn't linger.
-   - error: a short shake, and the mailer's own message is shown.
+   - error: a short shake, and the endpoint's own message is shown.
    The button is never `disabled` while busy (that would fade it via
    btn-primary:disabled); aria-disabled + a state guard block double
    submits. All motion is CSS, and prefers-reduced-motion turns it off.
 
 8. FORM BACKEND — same-origin POST /api/contact (Pages Function, functions/api/contact.ts), which
-   forwards to the private `mailer` Worker (akibh-dev/mailer) over a
-   service binding; the mailer has no public URL at all. Vanilla-TS
+   checks it and sends it through Purelymail SMTP (plan35). Vanilla-TS
    submit handler (see the first &lt;script&gt;): fetch POST JSON. Bot/abuse
    protection is Cloudflare Turnstile — the client holds ONLY the
-   public site key; the secret lives in the mailer. Rationale + notes
+   public site key; the secret is a Pages secret. Rationale + notes
    live above the script.
 
 8b. LAZY TURNSTILE — api.js used to load with the page. It's ~50KB of
@@ -1971,7 +1996,7 @@ WHY THIS IMPLEMENTATION (POC / rationale):
 ### Additional note 2
 
 ── form — straight on the surface, no wrapper ──
-       Backend: same-origin /api/contact → mailer binding (see note 8).
+       Backend: same-origin /api/contact → Purelymail SMTP (see note 8).
        No action attribute: submission is JS-driven (fetch JSON), the
        endpoint travels in data-endpoint so the script stays generic.
 
@@ -2011,21 +2036,20 @@ socials — ruled rows: icon only, handle + arrow on the right.
 
 ### Additional note 6
 
-Contact form → /api/contact → private mailer Worker (service binding).
+Contact form → /api/contact (Pages Function) → Purelymail SMTP.
 
 WHY fetch+JSON INSTEAD OF A NATIVE FORM POST: the endpoint speaks
 JSON only; a native &lt;form&gt; POST would send form-urlencoded and land
 on a raw JSON page. JS submission also keeps the user on the page
 with an inline status line.
 
-SECURITY MODEL (v3 — service binding): the browser path carries NO
-secret. It posts SAME-ORIGIN (no CORS, no mailer URL anywhere in
-the client); the Pages Function forwards it with Cloudflare's
-CF-Connecting-IP header to the mailer over a binding. The mailer validates the fields,
+SECURITY MODEL (v4 — Purelymail, plan35): the browser path carries NO
+secret. It posts SAME-ORIGIN (no CORS); the Pages Function takes the
+IP from Cloudflare's CF-Connecting-IP header, validates the fields,
 checks the honeypot, applies a per-IP rate limit and verifies the
 Turnstile token (secret + hostname check) before sending.
 
-ERROR TEXT: the mailer's `error` strings are written to be safe to
+ERROR TEXT: the endpoint's `error` strings are written to be safe to
 show ("Invalid email address", "Too many requests…"), so they are
 shown verbatim. Network or non-JSON failures fall back to a generic line.
 
@@ -2033,9 +2057,12 @@ TOKEN LIFECYCLE: Turnstile tokens are single-use and expire after
 300s, so after EVERY attempt (success or failure) the widget is
 reset to mint a fresh token for the next submit.
 
-LOCAL TESTING: `astro dev` has no /api/contact (bindings exist only
-in the Workers runtime). Build, then `npx wrangler pages dev` here
-while the mailer runs `wrangler dev` too; see the mailer README.
+LOCAL TESTING: `astro dev` has no /api/contact (Functions run only
+in the Workers runtime). Build, put TURNSTILE_SECRET and SMTP_PASS in
+apps/portfolio/.dev.vars, then `npx wrangler pages dev dist`. The
+Turnstile test secret 1x0000000000000000000000000000000AA accepts any
+token (its hostname is example.com; add it to TURNSTILE_HOSTNAMES
+locally). This sends a REAL email to hello@akibh.dev.
 
 <a id="src-components-sections-footer-astro"></a>
 
